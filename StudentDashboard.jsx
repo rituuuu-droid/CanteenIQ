@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { useApp, TODAY_KEY } from '../context/AppContext';
+import { useApp, TODAY_KEY, formatTime12h } from '../context/AppContext';
 import { CANTEEN_DATA, DAYS_OF_WEEK, DAY_LABELS } from '../data/mockData';
 import FloatingVeggies from './FloatingVeggies';
 import IntelligencePanel from './IntelligencePanel';
@@ -79,6 +79,7 @@ export default function StudentDashboard() {
     setSelectedDay,
     currentDayMenuList,
     isCutoffPassed,
+    getMealCountdown,
     countdownInfo,
     rsvps,
     setRsvpChoice,
@@ -144,11 +145,13 @@ export default function StudentDashboard() {
   const renderMealCard = (menuItem, featured = false) => {
     const mealType = menuItem.mealType;
     const cutoffPassed = isCutoffPassed(mealType, selectedDay);
+    const mealCountdown = getMealCountdown(mealType, selectedDay);
     const isAttending = rsvps[mealType];
     const isLocked = lockedIn[mealType];
     const pass = mealPasses[mealType];
-    const cutoffTime = CANTEEN_DATA.cutoffTimes[mealType];
+    const cutoffTime = formatTime12h(CANTEEN_DATA.cutoffTimes[mealType]);
     const timing = CANTEEN_DATA.mealTimings[mealType];
+    const timingLabel = `${formatTime12h(timing.start)} – ${formatTime12h(timing.end)}`;
     const isIntlCombo = dietaryPrefs[mealType] === 'Combo 2 (Intl)' && menuItem.combo2Items;
     const activeItems = isIntlCombo ? menuItem.combo2Items : menuItem.items;
     const isExpanded = expandedItems[menuItem.id];
@@ -192,7 +195,7 @@ export default function StudentDashboard() {
             <span className="glass-pill px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider text-white flex items-center gap-1.5">
               <SlotIcon className={`w-3.5 h-3.5 ${slotBadge.color}`} />
               <span>{mealType}</span>
-              <span className="text-emerald-200/60 font-normal">• {timing.start}–{timing.end}</span>
+              <span className="text-emerald-200/60 font-normal">• {timingLabel}</span>
             </span>
 
             {cutoffPassed ? (
@@ -202,7 +205,7 @@ export default function StudentDashboard() {
             ) : (
               <span className="flex items-center gap-1 text-[11px] font-bold text-lime-200 bg-forest-950/85 px-2.5 py-1 rounded-full border border-lime-400/40 backdrop-blur-md">
                 <Unlock className="w-3 h-3 text-lime-400" />
-                {selectedDay === TODAY_KEY ? `Till ${cutoffTime}` : 'Advance Open'}
+                {mealCountdown ? `${mealCountdown} left` : selectedDay === TODAY_KEY ? `Till ${cutoffTime}` : 'Advance Open'}
               </span>
             )}
           </div>
@@ -686,9 +689,9 @@ export default function StudentDashboard() {
             </div>
 
             {/* Live Cutoff Pill */}
-            <div className="glass-card rounded-2xl p-4 min-w-[210px] border-lime-400/25">
+            <div className="glass-card rounded-2xl p-4 min-w-[230px] border-lime-400/25">
               <div className="text-[10px] font-bold uppercase tracking-wider text-lime-400 flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5" /> {countdownInfo.title}
+                <Clock className="w-3.5 h-3.5" /> {countdownInfo.title} ({countdownInfo.cutoffTime})
               </div>
               <div className="text-2xl font-mono font-extrabold text-white mt-1">
                 {countdownInfo.remainingText}
@@ -696,7 +699,7 @@ export default function StudentDashboard() {
               <div className="text-[11px] text-emerald-200/70 mt-1 flex items-center justify-between">
                 <span>Selected: {eatingCount}/4 YES</span>
                 <span className="text-lime-300 font-bold">
-                  {selectedDay === TODAY_KEY ? 'Live Cut-off' : 'Advance Open'}
+                  {selectedDay === TODAY_KEY ? (countdownInfo.isNextDay ? 'Next Day Open' : 'Live Cut-off') : 'Advance Open'}
                 </span>
               </div>
             </div>

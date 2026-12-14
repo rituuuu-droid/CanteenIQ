@@ -219,7 +219,7 @@ export default function IntelligencePanel({ onOpenSustainability }) {
               <Clock className="w-4 h-4 text-lime-400" />
               <div>
                 <div className="text-[10px] uppercase tracking-wider text-emerald-200/60 font-semibold">
-                  Next Cut-off
+                  {countdownInfo.title}
                 </div>
                 <div className="text-xs font-bold text-white">{countdownInfo.cutoffTime}</div>
               </div>

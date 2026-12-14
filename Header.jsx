@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useApp, TODAY_KEY } from '../context/AppContext';
+import { useApp, TODAY_KEY, getFormattedTodayDate, formatTime12h } from '../context/AppContext';
 import { DAY_LABELS } from '../data/mockData';
 import {
   Clock,
@@ -29,7 +29,9 @@ export default function Header({ onOpenMobileNav }) {
     soundEnabled,
     toggleSound,
     currentTimeStr,
-    setCurrentTimeStr,
+    setManualTime,
+    useLiveTime,
+    isSimulatedTime,
     isClockRunning,
     setIsClockRunning,
     setTimePreset,
@@ -50,11 +52,15 @@ export default function Header({ onOpenMobileNav }) {
     { label: '06:00 PM', desc: 'Post-Dinner Cut-off', time: '18:00' }
   ];
 
-  // Dynamic time-of-day greeting based on simulated clock
+  // Dynamic time-of-day greeting based on current clock
   const hour = Number(currentTimeStr.split(':')[0] || 8);
   const greetingPrefix = hour < 12 ? 'Good Morning' : hour < 17 ? 'Good Afternoon' : 'Good Evening';
 
   const currentHHMM = currentTimeStr.slice(0, 5);
+  const currentSec = currentTimeStr.slice(6, 8) || '00';
+  const current12hParts = formatTime12h(currentHHMM).split(' ');
+  const displayClock12h = `${current12hParts[0]}:${currentSec} ${current12hParts[1] || ''}`;
+  const todayDateStr = getFormattedTodayDate();
   const initials = (user?.name || 'RS').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
 
   return (
@@ -81,7 +87,7 @@ export default function Header({ onOpenMobileNav }) {
                 </span>
               </h1>
               <div className="flex flex-wrap items-center gap-2 text-[11px] text-emerald-200/65 mt-0.5">
-                <span>Tue, 01 Dec 2026</span>
+                <span>{todayDateStr}</span>
                 <span>•</span>
                 <span className="text-lime-300 font-semibold">
                   Viewing: {DAY_LABELS[selectedDay]} {selectedDay === TODAY_KEY ? '(Today)' : '(Advance Menu)'}
@@ -121,10 +127,26 @@ export default function Header({ onOpenMobileNav }) {
             </div>
           )}
 
-          {/* Time Simulator Pill */}
+          {/* Live / Simulator Clock Pill */}
           <div className="flex items-center flex-wrap gap-1.5 bg-forest-950/80 px-2.5 py-1.5 rounded-2xl border border-emerald-500/20">
-            <Clock className="w-3.5 h-3.5 text-lime-400 animate-pulse" />
-            <span className="font-mono text-xs font-bold text-white">{currentTimeStr}</span>
+            <Clock className={`w-3.5 h-3.5 ${isSimulatedTime ? 'text-amber-300' : 'text-lime-400 animate-pulse'}`} />
+            <span className="font-mono text-xs font-bold text-white">{displayClock12h}</span>
+
+            {isSimulatedTime ? (
+              <button
+                type="button"
+                onClick={useLiveTime}
+                title="Switch back to real current local time"
+                className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300 border border-amber-400/35 hover:bg-lime-400/20 hover:text-lime-300 hover:border-lime-400/40 transition-colors"
+              >
+                SIM • Go Live
+              </button>
+            ) : (
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-lime-400/15 text-lime-300 border border-lime-400/30">
+                LIVE
+              </span>
+            )}
+
             <button
               type="button"
               onClick={() => setIsClockRunning(!isClockRunning)}
@@ -137,8 +159,9 @@ export default function Header({ onOpenMobileNav }) {
             <input
               type="time"
               value={currentHHMM}
-              onChange={(e) => e.target.value && setCurrentTimeStr(`${e.target.value}:00`)}
+              onChange={(e) => e.target.value && setManualTime(e.target.value)}
               className="bg-forest-900 border border-emerald-500/20 text-[11px] text-emerald-100 px-1.5 py-0.5 rounded-lg focus:outline-none cursor-pointer"
+              title="Simulate custom time"
             />
 
             <div className="relative">

@@ -2,7 +2,34 @@ import React, { createContext, useContext, useState, useEffect, useMemo, useCall
 import { CANTEEN_DATA, DAYS_OF_WEEK } from '../data/mockData';
 import { soundEngine } from '../utils/soundEngine';
 
-export const TODAY_KEY = 'Tue';
+const DAY_INDEX_MAP = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+export const TODAY_KEY = DAY_INDEX_MAP[new Date().getDay()];
+
+export function getSystemTimeStr() {
+  const now = new Date();
+  return [
+    String(now.getHours()).padStart(2, '0'),
+    String(now.getMinutes()).padStart(2, '0'),
+    String(now.getSeconds()).padStart(2, '0')
+  ].join(':');
+}
+
+export function formatTime12h(timeStr) {
+  if (!timeStr || !timeStr.includes(':')) return timeStr;
+  const [hRaw, mRaw] = timeStr.split(':').map(Number);
+  const period = hRaw >= 12 ? 'PM' : 'AM';
+  const h12 = hRaw % 12 === 0 ? 12 : hRaw % 12;
+  return `${String(h12).padStart(2, '0')}:${String(mRaw).padStart(2, '0')} ${period}`;
+}
+
+export function getFormattedTodayDate() {
+  return new Date().toLocaleDateString('en-IN', {
+    weekday: 'short',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric'
+  });
+}
 
 const AppContext = createContext(null);
 
@@ -36,7 +63,7 @@ export function AppProvider({ children }) {
     return localStorage.getItem('canteeniq_role') || 'student';
   });
 
-  // 2. Active Weekly Menu Day ('Mon' .. 'Sun') — defaults to Tue (1-Dec-26)
+  // 2. Active Weekly Menu Day ('Mon' .. 'Sun') — defaults to real Today
   const [selectedDay, setSelectedDay] = useState(() => {
     return localStorage.getItem('canteeniq_day') || TODAY_KEY;
   });
@@ -45,9 +72,15 @@ export function AppProvider({ children }) {
   const [activeNav, setActiveNav] = useState('dashboard');
   const [searchQuery, setSearchQuery] = useState('');
 
-  // 3. Simulated Time State (default 08:45:00 before Lunch cut-off)
+  // 3. Live System Clock vs Simulated Demo Time State
+  const [isSimulatedTime, setIsSimulatedTime] = useState(() => {
+    return localStorage.getItem('canteeniq_sim_mode') === 'true';
+  });
   const [currentTimeStr, setCurrentTimeStr] = useState(() => {
-    return localStorage.getItem('canteeniq_time') || '08:45:00';
+    if (localStorage.getItem('canteeniq_sim_mode') === 'true') {
+      return localStorage.getItem('canteeniq_time') || '08:45:00';
+    }
+    return getSystemTimeStr();
   });
   const [isClockRunning, setIsClockRunning] = useState(true);
 
@@ -146,8 +179,13 @@ export function AppProvider({ children }) {
   }, [selectedDay]);
 
   useEffect(() => {
-    localStorage.setItem('canteeniq_time', currentTimeStr);
-  }, [currentTimeStr]);
+    localStorage.setItem('canteeniq_sim_mode', String(isSimulatedTime));
+    if (isSimulatedTime) {
+      localStorage.setItem('canteeniq_time', currentTimeStr);
+    } else {
+      localStorage.removeItem('canteeniq_time');
+    }
+  }, [isSimulatedTime, currentTimeStr]);
 
   useEffect(() => {
     localStorage.setItem('canteeniq_rsvps_v3', JSON.stringify(rsvpsByRole));
@@ -173,11 +211,16 @@ export function AppProvider({ children }) {
     localStorage.setItem('canteeniq_personal_stats', JSON.stringify(personalStats));
   }, [personalStats]);
 
-  // Clock progression ticker
+  // Clock progression ticker (syncs to real OS time when not in Simulator mode)
   useEffect(() => {
     if (!isClockRunning) return;
 
     const interval = setInterval(() => {
+      if (!isSimulatedTime) {
+        setCurrentTimeStr(getSystemTimeStr());
+        return;
+      }
+
       setCurrentTimeStr(prev => {
         const parts = prev.split(':').map(Number);
         let h = parts[0] || 0;
@@ -193,7 +236,7 @@ export function AppProvider({ children }) {
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [isClockRunning]);
+  }, [isClockRunning, isSimulatedTime]);
 
   // Active diner key ('student' or 'faculty')
   const activeDinerRole = role === 'faculty' ? 'faculty' : 'student';
@@ -239,9 +282,30 @@ export function AppProvider({ children }) {
     if (!cutoff) return false;
 
     const [cutH, cutM] = cutoff.split(':').map(Number);
-    const [curH, curM] = currentTimeStr.split(':').map(Number);
+    const [curH, curM, curS] = currentTimeStr.split(':').map(Number);
 
-    return (curH * 60 + curM) >= (cutH * 60 + cutM);
+    const cutoffSec = cutH * 3600 + cutM * 60;
+    const currentSec = curH * 3600 + curM * 60 + (curS || 0);
+
+    return currentSec >= cutoffSec;
+  }, [currentTimeStr, selectedDay]);
+
+  // Per-meal exact countdown string for Today
+  const getMealCountdown = useCallback((mealType, dayKey = selectedDay) => {
+    const cutoff = CANTEEN_DATA.cutoffTimes[mealType];
+    if (!cutoff) return null;
+    if (dayKey !== TODAY_KEY) return null;
+
+    const [cutH, cutM] = cutoff.split(':').map(Number);
+    const [curH, curM, curS] = currentTimeStr.split(':').map(Number);
+
+    const diffSec = (cutH * 3600 + cutM * 60) - (curH * 3600 + curM * 60 + (curS || 0));
+    if (diffSec <= 0) return null;
+
+    const h = Math.floor(diffSec / 3600);
+    const m = Math.floor((diffSec % 3600) / 60);
+    const s = diffSec % 60;
+    return `${String(h).padStart(2, '0')}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
   }, [currentTimeStr, selectedDay]);
 
   // Countdown to next upcoming cutoff
@@ -271,7 +335,8 @@ export function AppProvider({ children }) {
         return {
           mealType: c.meal.replace('next_', ''),
           title: c.title,
-          cutoffTime: c.time,
+          cutoffTime: formatTime12h(c.time),
+          cutoffTime24: c.time,
           remainingText: `${String(hours).padStart(2, '0')}h ${String(minutes).padStart(2, '0')}m ${String(seconds).padStart(2, '0')}s`,
           hours,
           minutes,
@@ -286,6 +351,7 @@ export function AppProvider({ children }) {
       mealType: 'none',
       title: 'Daily Cut-offs Complete',
       cutoffTime: 'All Done',
+      cutoffTime24: 'All Done',
       remainingText: '00h 00m 00s',
       hours: 0,
       minutes: 0,
@@ -383,7 +449,23 @@ export function AppProvider({ children }) {
 
   const setTimePreset = (timeStr) => {
     if (soundEnabled) soundEngine.playPop();
+    setIsSimulatedTime(true);
+    setSelectedDay(TODAY_KEY);
     setCurrentTimeStr(timeStr.length === 5 ? `${timeStr}:00` : timeStr);
+  };
+
+  const setManualTime = (hhmm) => {
+    if (!hhmm) return;
+    setIsSimulatedTime(true);
+    setCurrentTimeStr(`${hhmm}:00`);
+  };
+
+  const useLiveTime = () => {
+    if (soundEnabled) soundEngine.playPop();
+    setIsSimulatedTime(false);
+    setIsClockRunning(true);
+    setCurrentTimeStr(getSystemTimeStr());
+    setSelectedDay(TODAY_KEY);
   };
 
   // Admin Dynamic Thali Breakdown (Students + Faculty)
@@ -493,8 +575,9 @@ export function AppProvider({ children }) {
     localStorage.clear();
     setUser(null);
     setRole('student');
-    setSelectedDay('Tue');
-    setCurrentTimeStr('08:45:00');
+    setSelectedDay(TODAY_KEY);
+    setIsSimulatedTime(false);
+    setCurrentTimeStr(getSystemTimeStr());
     setIsClockRunning(true);
     setRsvpsByRole(createDefaultRoleState(
       { breakfast: false, lunch: true, snacks: true, dinner: true },
@@ -529,10 +612,14 @@ export function AppProvider({ children }) {
     currentDayMenuList,
     currentTimeStr,
     setCurrentTimeStr,
+    setManualTime,
+    useLiveTime,
+    isSimulatedTime,
     isClockRunning,
     setIsClockRunning,
     setTimePreset,
     isCutoffPassed,
+    getMealCountdown,
     countdownInfo,
     rsvps,
     setRsvpChoice,

@@ -4,6 +4,7 @@ import LiveLogo from './LiveLogo';
 import FloatingVeggies from './FloatingVeggies';
 import { useApp } from '../context/AppContext';
 import { CANTEEN_DATA } from '../data/mockData';
+import { FOOD_IMAGES } from '../data/foodImages';
 import {
   GraduationCap,
   BarChart3,
@@ -104,10 +105,10 @@ export default function LoginScreen() {
   };
 
   const foodShowcase = [
-    { title: 'Breakfast Combo', subtitle: 'Idli • Vada • Dosa • Pongal', img: '/food/breakfast_idli.jpg', badge: '07:30 Cutoff' },
-    { title: 'Lunch Combo 1 & 2', subtitle: 'Thali • Biryani • Manchurian', img: '/food/lunch_thali.jpg', badge: '09:30 Cutoff' },
-    { title: 'Evening Snacks', subtitle: 'Samosa • Maggi • Bhel • Chai', img: '/food/snacks.jpg', badge: '15:30 Cutoff' },
-    { title: 'Homestyle Dinner', subtitle: 'Paneer • Chole • Dal Makhni', img: '/food/dinner.jpg', badge: '17:00 Cutoff' }
+    { title: 'Breakfast Combo', subtitle: 'Idli • Vada • Dosa • Pongal', img: FOOD_IMAGES.breakfastIdli, badge: '07:30 AM Cutoff' },
+    { title: 'Lunch Combo 1 & 2', subtitle: 'Thali • Biryani • Manchurian', img: FOOD_IMAGES.lunchThali, badge: '09:30 AM Cutoff' },
+    { title: 'Evening Snacks', subtitle: 'Samosa • Maggi • Bhel • Chai', img: FOOD_IMAGES.snacksImg, badge: '03:30 PM Cutoff' },
+    { title: 'Homestyle Dinner', subtitle: 'Paneer • Chole • Dal Makhni', img: FOOD_IMAGES.dinnerImg, badge: '05:00 PM Cutoff' }
   ];
 
   return (
